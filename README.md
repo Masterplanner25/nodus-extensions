@@ -3,14 +3,14 @@
 **Typed, versioned, sandboxed extension loading for Nodus AI systems.**
 
 Provides ABI versioning constants, a hook lifecycle runner, subprocess and OCI
-sandbox runners, disk-discovery extension registry, and a provenance inventory.
+sandbox runners, a disk-discovery extension registry, and a provenance inventory.
 No required external dependencies — pure stdlib.
 
 > **Note on naming:** This package (`nodus-extensions`, plural) is distinct from
 > [`nodus-extension`](https://github.com/Masterplanner25/nodus-extension) (singular).
 > `nodus-extension` is the nodus-lang companion that provides `.nd` script bindings
 > (`import "nodus-extension"`). This package is a standalone Tier 4 library for
-> building extension-hosting platforms in Python.
+> building extension-hosting platforms in Python. It does not depend on nodus-lang.
 
 > **Status:** v0.1.0 — published on [PyPI](https://pypi.org/project/nodus-extensions/).
 
@@ -28,13 +28,13 @@ pip install nodus-extensions
 
 | Component | Purpose |
 |---|---|
-| `ExtensionManifest` | Typed extension declaration (name, version, ABI, surfaces) |
-| `ExtensionRegistry` | Disk-discovery registry: `discover()`, `load()`, `get()`, `list_all()` |
-| `HookRunner` | Phase hook lifecycle: register, unregister, run |
-| `SubprocessSandboxRunner` | Insecure-dev tier: runs extensions as child processes |
-| `OciSandboxRunner` | Container-grade tier: runs extensions via Docker |
+| `ExtensionManifest` | Typed extension declaration (name, version, ABI, surfaces, owner, sandbox tier) |
+| `ExtensionRegistry` | Disk-discovery registry: `discover()`, `load()`, `get()`, `list_all()`, `unload()` |
+| `HookRunner` | Phase hook lifecycle: `register()`, `unregister()`, `run()` |
+| `SubprocessSandboxRunner` | Insecure-dev tier: runs Python code or a file as a child process |
+| `OciSandboxRunner` | Container-grade tier: runs Python code via `docker run` |
 | `make_runner(tier)` | Factory for the appropriate sandbox runner |
-| `ExtensionProvenance` / `ProvenanceInventory` | Source, trust class, load time tracking |
+| `ExtensionProvenance` / `ProvenanceInventory` / `derive_trust_class` | Source, owner, trust class, load time tracking |
 
 ---
 
@@ -43,31 +43,47 @@ pip install nodus-extensions
 ```python
 from nodus_extensions import (
     ExtensionManifest, SandboxTier,
-    MANIFEST_ABI_V1, AGENT_TOOL_REGISTRATION_ABI_V1ALPHA1,
-    SURFACE_AGENT_TOOL, OWNER_EXTERNAL_THIRD_PARTY,
+    MANIFEST_ABI_V1, SURFACE_AGENT_TOOL, OWNER_EXTERNAL_THIRD_PARTY,
 )
 
 manifest = ExtensionManifest(
     name="myapp.greet-extension",
     version="1.0.0",
-    description="Greets users",
     abi_version=MANIFEST_ABI_V1,
-    sandbox_tier=SandboxTier.INSECURE_DEV,
+    description="Greets users",
     surfaces=[SURFACE_AGENT_TOOL],
-    capabilities=["tool.invoke"],
+    owner_class=OWNER_EXTERNAL_THIRD_PARTY,
+    sandbox_tier=SandboxTier.INSECURE_DEV,
 )
+manifest.validate()   # raises ManifestValidationError on an invalid field
 ```
+
+Fields: `name`, `version`, `abi_version` (required), `surfaces`, `owner_class`,
+`sandbox_tier`, `description`, `entry_point`, `extra`. Construction does not
+validate; call `validate()` (`ExtensionRegistry.load()` does). It checks that
+`name` and `version` are non-empty and that `abi_version`, each surface and
+`sandbox_tier` are known values. `ExtensionManifest.from_dict(data)` builds one
+from a dict and silently drops keys that are not fields.
+
+`SandboxTier` is a class of string constants: `INSECURE_DEV`
+(`"insecure_dev_subprocess"`), `CONTAINER` (`"containerized_oci"`), `STRONG`
+(`"strong_sandbox_vm"`).
 
 ### ABI version constants
 
-| Constant | Value | Surface |
-|---|---|---|
-| `MANIFEST_ABI_V1` | `"v1"` | Manifest schema |
-| `NODE_REGISTRATION_ABI_V1ALPHA1` | `"v1alpha1"` | Dynamic nodes |
-| `WEBHOOK_REGISTRATION_ABI_V1ALPHA1` | `"v1alpha1"` | Webhooks |
-| `FLOW_REGISTRATION_ABI_V1ALPHA1` | `"v1alpha1"` | Flows |
-| `AGENT_TOOL_REGISTRATION_ABI_V1ALPHA1` | `"v1alpha1"` | Agent tools |
-| `PLANNER_BACKEND_REGISTRATION_ABI_V1ALPHA1` | `"v1alpha1"` | Planner backends |
+| Constant | Value |
+|---|---|
+| `MANIFEST_ABI_V1` | `"aindy.extension.manifest/v1"` |
+| `NODE_REGISTRATION_ABI_V1ALPHA1` | `"aindy.extension.node-registration/v1alpha1"` |
+| `WEBHOOK_REGISTRATION_ABI_V1ALPHA1` | `"aindy.extension.webhook-registration/v1alpha1"` |
+| `FLOW_REGISTRATION_ABI_V1ALPHA1` | `"aindy.extension.flow-registration/v1alpha1"` |
+| `AGENT_TOOL_REGISTRATION_ABI_V1ALPHA1` | `"aindy.extension.agent-tool-registration/v1alpha1"` |
+| `PLANNER_BACKEND_REGISTRATION_ABI_V1ALPHA1` | `"aindy.extension.planner-backend-registration/v1alpha1"` |
+
+`SUPPORTED_ABI_VERSIONS` is the set of these. The surface constants
+(`SURFACE_MANIFEST`, `SURFACE_DYNAMIC_NODE`, `SURFACE_WEBHOOK`, `SURFACE_FLOW`,
+`SURFACE_AGENT_TOOL`, `SURFACE_PLANNER`, all in `ALL_SURFACES`) are what
+`surfaces` may contain.
 
 ---
 
@@ -77,19 +93,46 @@ manifest = ExtensionManifest(
 from nodus_extensions import ExtensionRegistry
 
 registry = ExtensionRegistry()
-registry.discover("/path/to/extensions/")   # scans for nodus-extension.json files
-registry.load("/path/to/specific-ext/")     # load one extension dir
 
-ext = registry.get("myapp.greet-extension")  # ExtensionManifest | None
-all_exts = registry.list_all()               # list[ExtensionManifest]
-registry.unload("myapp.greet-extension")
+# discover() takes a LIST of base directories and returns validated manifests
+# from their immediate subdirectories. It does not register them.
+manifests = registry.discover(["extensions/"])
+for m in manifests:
+    registry.load(m, source="extensions/")
+
+registry.load(manifest, source="local")          # load() takes a manifest, not a path
+
+ext = registry.get("myapp.greet-extension")      # ExtensionManifest | None
+all_exts = registry.list_all()                   # list[ExtensionManifest]
+print(registry.provenance("myapp.greet-extension").trust_class)
+print(registry.unload("myapp.greet-extension"))  # True if it was registered
 ```
+
+Output:
+
+```
+untrusted
+True
+```
+
+In each subdirectory, `discover()` reads the first of `extension.json`,
+`manifest.json` or `nodus_extension.json` that exists (not
+`nodus-extension.json`), and logs and skips one that fails to parse or validate.
+
+`ExtensionRegistry(hook_runner=None, provenance=None, on_load=None)`: `load()`
+validates the manifest, registers it, records its provenance, and, if the
+manifest has an `entry_point` (`"module:function"`, default function `setup`),
+imports it and calls `function(hook_runner)`. **The entry point is only called
+when the registry was given a `hook_runner`.** `unload(name)` calls
+`hook_runner.unregister(name)`, which removes only hooks registered with
+`extension_id=name`.
 
 ---
 
 ## HookRunner
 
 ```python
+import asyncio
 from nodus_extensions import (
     HookRunner,
     PHASE_INIT, PHASE_BEFORE_AGENT_START,
@@ -101,13 +144,23 @@ runner = HookRunner()
 def my_init_hook(params: dict) -> None:
     print("Initialising:", params)
 
-runner.register(PHASE_INIT, "my-hook", my_init_hook)
-await runner.run(PHASE_INIT, {"context": "startup"})
-runner.unregister(PHASE_INIT, "my-hook")
+runner.register(PHASE_INIT, my_init_hook, extension_id="myapp.greet-extension")
+results = asyncio.run(runner.run(PHASE_INIT, {"context": "startup"}))
+print(runner.unregister("myapp.greet-extension"))   # hooks removed, all phases
 ```
 
-Hooks are `async`-aware — sync hooks are called directly; async hooks are
-awaited. All hooks for a phase run in registration order.
+Output:
+
+```
+Initialising: {'context': 'startup'}
+1
+```
+
+`register(phase, fn, *, extension_id, priority=0)`. Hooks run in ascending
+`priority`, registration order among equals. Sync hooks are called directly;
+a coroutine result is awaited. `run()` returns the list of non-`None` results;
+for `PHASE_BEFORE_MODEL_RESOLVE` it stops at the first non-`None` result. A hook
+that raises is logged and skipped.
 
 ---
 
@@ -116,18 +169,36 @@ awaited. All hooks for a phase run in registration order.
 ```python
 from nodus_extensions import SubprocessSandboxRunner, OciSandboxRunner, make_runner, SandboxTier
 
-# Subprocess (insecure-dev — same OS user as host)
-runner = SubprocessSandboxRunner()
-result = runner.run("python3 extension.py", input_data={"tool": "greet", "args": {}})
-# result.ok, result.stdout, result.stderr, result.returncode, result.output
-
-# OCI container (Docker required)
-runner = OciSandboxRunner(image="myapp/greet-extension:1.0")
-result = runner.run("python3 extension.py", input_data={...})
+# Subprocess (insecure-dev: same OS user and environment as the host)
+runner = SubprocessSandboxRunner(timeout_seconds=10)
+code = "import json, sys; data = json.load(sys.stdin); print(json.dumps({'greeting': 'hi ' + data['name']}))"
+result = runner.run_code(code, input_data={"name": "Alice"})
+print(result.ok, result.returncode, result.output)
+# also: result.stdout, result.stderr; runner.run_file(path, input_data=...)
 
 # Factory
-runner = make_runner(SandboxTier.INSECURE_DEV)
-runner = make_runner(SandboxTier.CONTAINER)
+runner = make_runner(SandboxTier.INSECURE_DEV)   # SubprocessSandboxRunner
+runner = make_runner(SandboxTier.CONTAINER)      # OciSandboxRunner
+```
+
+Output:
+
+```
+True 0 {'greeting': 'hi Alice'}
+```
+
+`input_data` is sent to the child's stdin as JSON; `output` is stdout parsed as
+JSON, or the stripped text if it is not JSON. A timeout raises `SandboxError`.
+`make_runner(SandboxTier.STRONG)` raises `ValueError`.
+
+`OciSandboxRunner(image="python:3.11-slim", timeout_seconds=30)` has `run_code()`
+only (no `run_file()`). It runs `docker run --rm -i --cap-drop ALL
+--security-opt no-new-privileges --network none <image> python3 -c <code>`, and
+raises `SandboxError` if `docker` is not on `PATH`:
+
+```python
+runner = OciSandboxRunner(image="python:3.11-slim")
+result = runner.run_code(code, input_data={"name": "Alice"})
 ```
 
 ---
@@ -139,25 +210,36 @@ from nodus_extensions import ExtensionProvenance, ProvenanceInventory, derive_tr
 
 inventory = ProvenanceInventory()
 prov = ExtensionProvenance(
-    name="myapp.greet-extension",
+    extension_name="myapp.greet-extension",
     source="local",
-    owner_class="personal",
-    trust_class=derive_trust_class("personal"),
+    owner_class=manifest.owner_class,
+    trust_class=derive_trust_class(manifest),   # takes the manifest
 )
 inventory.record(prov)
 
 all_prov = inventory.list_all()
 entry = inventory.get("myapp.greet-extension")
+print(entry.trust_class)
 ```
+
+Output:
+
+```
+untrusted
+```
+
+`derive_trust_class(manifest)` maps `OWNER_RUNTIME_BUILTIN` to `"trusted"`,
+`OWNER_FIRST_PARTY_APP` to `"sandboxed"` and anything else to `"untrusted"`.
+`ExtensionRegistry.load()` records provenance this way itself.
 
 ---
 
 ## Design
 
 - **No required dependencies.** Pure stdlib (`asyncio`, `threading`,
-  `subprocess`, `importlib`, `pathlib`, `json`, `logging`).
-- **Thread-safe.** `ExtensionRegistry` and `ProvenanceInventory` use
-  `threading.Lock`.
+  `subprocess`, `importlib`, `json`, `logging`).
+- **Thread-safe.** `ExtensionRegistry`, `HookRunner` registration and
+  `ProvenanceInventory` use `threading.Lock`.
 - **Sandbox tiers are explicit.** `SandboxTier.INSECURE_DEV` (subprocess)
   and `SandboxTier.CONTAINER` (OCI) are named constants, not flags.
 

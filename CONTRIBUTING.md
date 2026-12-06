@@ -27,7 +27,7 @@ Tests use `asyncio.run()` — do not use `asyncio.get_event_loop().run_until_com
 - Python 3.11+
 - No required external dependencies (stdlib only)
 - `asyncio.run()` for sync test wrappers around async hooks
-- `SandboxTier` is an explicit enum — not a string flag
+- `SandboxTier` is a class of named string constants — use them, not literal strings
 
 ## Submitting changes
 
