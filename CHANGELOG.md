@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+---
+
+## [0.2.0] — 2026-12-06
+
 **An entry point's `setup()` receives an `ExtensionHooks`, not the `HookRunner`
 itself (#7).** It has the same `register`/`run`/`hook_count`/`registered_phases`,
 but it records every hook under the extension's manifest name, and its
@@ -14,7 +18,7 @@ but it records every hook under the extension's manifest name, and its
 `isinstance(hooks, HookRunner)`, or that unregistered other extensions' hooks,
 behaves differently. **`load()` now raises `ExtensionLoadError` for an entry point
 that can't run (#6)**, where it used to log and list the extension as loaded. Under
-the README's Compatibility rules the next release is a minor (0.2.0).
+the README's Compatibility rules that makes this a minor release.
 
 ### Fixed
 
@@ -149,4 +153,5 @@ several signatures the package does not have.
 
 - **No required dependencies** — pure stdlib.
 
+[0.2.0]: https://github.com/Masterplanner25/nodus-extensions/releases/tag/v0.2.0
 [0.1.0]: https://pypi.org/project/nodus-extensions/0.1.0/
