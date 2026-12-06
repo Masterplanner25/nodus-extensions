@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from .hooks import ExtensionHooks
 from .manifest import ExtensionManifest, ManifestValidationError
 from .provenance import ExtensionProvenance, ProvenanceInventory, derive_trust_class
 
@@ -92,7 +93,9 @@ class ExtensionRegistry:
         """Validate and register an extension manifest.
 
         If the manifest has an ``entry_point``, the module is imported and
-        an optional ``setup(hook_runner)`` function is called.
+        an optional ``setup(hooks)`` function is called with an
+        :class:`ExtensionHooks` view of the hook runner, which attributes every
+        hook it registers to this extension, so :meth:`unload` removes them all.
 
         Raises:
             ManifestValidationError: If the manifest is invalid.
@@ -135,7 +138,9 @@ class ExtensionRegistry:
             mod = importlib.import_module(module_path)
             fn = getattr(mod, fn_name, None)
             if fn is not None and self._hooks is not None:
-                fn(self._hooks)
+                # A view bound to this extension, not the shared runner: the
+                # registry, not the extension, decides what unload() removes (#7).
+                fn(ExtensionHooks(self._hooks, manifest.name))
         except Exception as exc:
             logger.warning("[ExtensionRegistry] entry_point %s failed: %s", ep, exc)
 
@@ -157,8 +162,8 @@ class ExtensionRegistry:
         if removed is not None and self._hooks is not None:
             try:
                 self._hooks.unregister(name)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("[ExtensionRegistry] removing %s's hooks failed: %s", name, exc)
         return removed is not None
 
     def provenance(self, name: str) -> Optional[ExtensionProvenance]:

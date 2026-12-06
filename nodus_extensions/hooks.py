@@ -119,3 +119,51 @@ class HookRunner:
             if phase is not None:
                 return len(self._hooks.get(phase, []))
             return sum(len(h) for h in self._hooks.values())
+
+
+class ExtensionHooks:
+    """The view of a :class:`HookRunner` that ``ExtensionRegistry.load()``
+    hands to one extension's entry point.
+
+    Every hook registered through it is attributed to that extension
+    (``extension_id`` = the manifest's ``name``), whatever id the extension
+    passes, so ``ExtensionRegistry.unload(name)`` removes all of them.
+    ``unregister`` removes only this extension's own hooks. Reading and running
+    (``run``, ``hook_count``, ``registered_phases``) go to the shared runner.
+
+    Through 0.1.0 the entry point got the shared runner itself: hooks
+    registered under any other ``extension_id`` survived ``unload()``, and
+    an extension could unregister another extension's hooks (#7).
+    """
+
+    def __init__(self, runner: Any, extension_id: str) -> None:
+        self._runner = runner
+        self.extension_id = extension_id
+
+    def register(
+        self,
+        phase: str,
+        fn: HookFn,
+        *,
+        extension_id: Optional[str] = None,
+        priority: int = 0,
+    ) -> None:
+        """Register *fn* for *phase* under this extension. An *extension_id*
+        other than this extension's is ignored, with a debug log."""
+        if extension_id is not None and extension_id != self.extension_id:
+            logger.debug(
+                "[ExtensionHooks] %s registered a hook as %r; recorded as %r",
+                self.extension_id, extension_id, self.extension_id,
+            )
+        self._runner.register(phase, fn, extension_id=self.extension_id, priority=priority)
+
+    def unregister(self, extension_id: Optional[str] = None) -> int:
+        """Remove this extension's hooks. Another extension's id removes
+        nothing: an extension can't unregister someone else's hooks."""
+        if extension_id is not None and extension_id != self.extension_id:
+            return 0
+        return self._runner.unregister(self.extension_id)
+
+    def __getattr__(self, name: str) -> Any:
+        # run(), hook_count(), registered_phases() and the like.
+        return getattr(self._runner, name)

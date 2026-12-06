@@ -7,7 +7,34 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+**An entry point's `setup()` receives an `ExtensionHooks`, not the `HookRunner`
+itself (#7).** It has the same `register`/`run`/`hook_count`/`registered_phases`,
+but it records every hook under the extension's manifest name, and its
+`unregister()` removes only that extension's hooks. A `setup()` that checks
+`isinstance(hooks, HookRunner)`, or that unregistered other extensions' hooks,
+behaves differently. Under the README's Compatibility rules the next release is a
+minor (0.2.0).
+
+### Fixed
+
+- **#7: `unload()` left an extension's hooks running.** It removed only hooks
+  registered with `extension_id` equal to the manifest name. The entry point got the
+  shared runner and could pick any id, so hooks registered under another kept
+  running after `unload()` returned `True`.
+  - **The fix.** `load()` now hands the entry point an `ExtensionHooks` view that
+    fixes `extension_id` to the manifest name, so `unload(name)` removes all of the
+    extension's hooks, including ones registered later through a kept reference.
+  - **Isolation.** The view's `unregister()` can't remove another extension's
+    hooks, as the shared runner's could.
+  - **Optional id.** `register()` on the view doesn't need an `extension_id`. On the
+    runner it was required, so a `setup()` that omitted it raised `TypeError`, which
+    `load()` logged and swallowed.
+  - **Logging.** A failing `unregister` during `unload()` is logged, no longer
+    silently swallowed.
+
 ### Added
+
+- **`ExtensionHooks`**, exported, for annotating an entry point's argument (#7).
 
 - **`py.typed`.** The package already had type hints, but without this marker mypy
   and other type checkers ignored them in an installed copy.
