@@ -120,10 +120,20 @@ In each subdirectory, `discover()` reads the first of `extension.json`,
 `nodus-extension.json`), and logs and skips one that fails to parse or validate.
 
 `ExtensionRegistry(hook_runner=None, provenance=None, on_load=None)`: `load()`
-validates the manifest, registers it, records its provenance, and, if the
-manifest has an `entry_point` (`"module:function"`, default function `setup`),
-imports it and calls `function(hooks)`. **The entry point is only called when
-the registry was given a `hook_runner`.**
+validates the manifest, then, if it has an `entry_point` (`"module:function"`,
+default function `setup`), imports it and calls `function(hooks)`. Only then
+does it register the extension, record its provenance and call `on_load`.
+- **No runner given:** the registry makes its own, so the entry point always
+  runs. Run its hooks through `registry.hook_runner`.
+- **Entry point can't run:** if the module fails to import, lacks the named
+  function, or the function raises, `load()` raises `ExtensionLoadError` (the
+  cause is `__cause__`). The extension is not registered, and hooks it registered
+  before failing are removed. For a failed *reload* of an extension that's
+  already loaded, the loaded version stays, hooks included.
+
+Through 0.1.0 these failures were logged or ignored and the extension was
+listed as loaded anyway. A registry built without a `hook_runner` imported
+entry points but never called them (#6).
 
 `hooks` is an `ExtensionHooks`: a view of the shared runner bound to this
 extension.

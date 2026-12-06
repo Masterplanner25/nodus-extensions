@@ -12,11 +12,23 @@ itself (#7).** It has the same `register`/`run`/`hook_count`/`registered_phases`
 but it records every hook under the extension's manifest name, and its
 `unregister()` removes only that extension's hooks. A `setup()` that checks
 `isinstance(hooks, HookRunner)`, or that unregistered other extensions' hooks,
-behaves differently. Under the README's Compatibility rules the next release is a
-minor (0.2.0).
+behaves differently. **`load()` now raises `ExtensionLoadError` for an entry point
+that can't run (#6)**, where it used to log and list the extension as loaded. Under
+the README's Compatibility rules the next release is a minor (0.2.0).
 
 ### Fixed
 
+- **#6: `load()` reported an extension as loaded when its entry point never ran.**
+  - **No hook runner.** A registry built without one imported the entry point but
+    never called it. The registry now makes its own `HookRunner`, exposed as
+    `registry.hook_runner`, so the entry point always runs.
+  - **Broken entry points.** A missing function was silently skipped, and import
+    errors or a raising `setup()` were only logged. Each now raises
+    `ExtensionLoadError`.
+  - **Order and rollback.** The entry point runs before the extension is
+    registered, its provenance recorded or `on_load` called. A failed load leaves no
+    trace, and hooks it registered before failing are removed. A failed reload
+    keeps the version already loaded.
 - **#7: `unload()` left an extension's hooks running.** It removed only hooks
   registered with `extension_id` equal to the manifest name. The entry point got the
   shared runner and could pick any id, so hooks registered under another kept
@@ -35,6 +47,7 @@ minor (0.2.0).
 ### Added
 
 - **`ExtensionHooks`**, exported, for annotating an entry point's argument (#7).
+- **`ExtensionLoadError`** and **`ExtensionRegistry.hook_runner`**, exported (#6).
 
 - **`py.typed`.** The package already had type hints, but without this marker mypy
   and other type checkers ignored them in an installed copy.
