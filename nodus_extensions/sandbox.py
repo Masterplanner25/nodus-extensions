@@ -38,6 +38,41 @@ class SandboxResult:
         return self.returncode == 0
 
 
+def _run_process(
+    argv: list[str],
+    *,
+    input_data: Optional[dict],
+    timeout: float,
+    env: Optional[dict] = None,
+) -> SandboxResult:
+    """Run *argv* with *input_data* as JSON on stdin. The one place every
+    runner starts a process, so they all fail the same way: any failure to
+    run it, a timeout included, is a ``SandboxError`` with the original as
+    ``__cause__``. A process that runs and exits non-zero is a result, not
+    an error.
+
+    Through 0.1.0 each method had its own handlers, and they had drifted:
+    ``run_file`` let ``OSError`` escape (#8).
+    """
+    try:
+        proc = subprocess.run(
+            argv,
+            input=json.dumps(input_data or {}).encode(),
+            capture_output=True,
+            timeout=timeout,
+            env=env,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise SandboxError(f"Subprocess timed out after {timeout}s") from exc
+    except Exception as exc:
+        raise SandboxError(f"Subprocess failed: {exc}") from exc
+    return SandboxResult(
+        stdout=proc.stdout.decode("utf-8", errors="replace"),
+        stderr=proc.stderr.decode("utf-8", errors="replace"),
+        returncode=proc.returncode,
+    )
+
+
 class SubprocessSandboxRunner:
     """Run extension code in a child subprocess (insecure-dev tier).
 
@@ -77,33 +112,12 @@ class SubprocessSandboxRunner:
 
         Returns:
             ``SandboxResult`` with stdout/stderr/returncode and parsed output.
+
+        Raises:
+            SandboxError: The process couldn't be run, or timed out.
         """
-        import os  # noqa: PLC0415
-        run_env = dict(os.environ)
-        if env:
-            run_env.update(env)
-
-        stdin_data = json.dumps(input_data or {}).encode()
-
-        try:
-            proc = subprocess.run(
-                [self._python, "-c", code],
-                input=stdin_data,
-                capture_output=True,
-                timeout=self._timeout,
-                env=run_env,
-            )
-            return SandboxResult(
-                stdout=proc.stdout.decode("utf-8", errors="replace"),
-                stderr=proc.stderr.decode("utf-8", errors="replace"),
-                returncode=proc.returncode,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise SandboxError(
-                f"Subprocess timed out after {self._timeout}s"
-            ) from exc
-        except Exception as exc:
-            raise SandboxError(f"Subprocess failed: {exc}") from exc
+        return _run_process([self._python, "-c", code], input_data=input_data,
+                            timeout=self._timeout, env=self._env(env))
 
     def run_file(
         self,
@@ -112,27 +126,22 @@ class SubprocessSandboxRunner:
         input_data: Optional[dict] = None,
         env: Optional[dict] = None,
     ) -> SandboxResult:
-        """Execute a Python file path in a subprocess."""
+        """Execute a Python file path in a subprocess.
+
+        Raises:
+            SandboxError: As for :meth:`run_code`. A missing *path* is not
+                an error here: Python runs, reports it, and exits non-zero.
+        """
+        return _run_process([self._python, path], input_data=input_data,
+                            timeout=self._timeout, env=self._env(env))
+
+    @staticmethod
+    def _env(overrides: Optional[dict]) -> dict:
         import os  # noqa: PLC0415
         run_env = dict(os.environ)
-        if env:
-            run_env.update(env)
-        stdin_data = json.dumps(input_data or {}).encode()
-        try:
-            proc = subprocess.run(
-                [self._python, path],
-                input=stdin_data,
-                capture_output=True,
-                timeout=self._timeout,
-                env=run_env,
-            )
-            return SandboxResult(
-                stdout=proc.stdout.decode("utf-8", errors="replace"),
-                stderr=proc.stderr.decode("utf-8", errors="replace"),
-                returncode=proc.returncode,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise SandboxError(f"Script timed out after {self._timeout}s") from exc
+        if overrides:
+            run_env.update(overrides)
+        return run_env
 
 
 class OciSandboxRunner:
@@ -155,28 +164,18 @@ class OciSandboxRunner:
         if not shutil.which("docker"):
             raise SandboxError("Docker not found — OCI sandbox unavailable")
 
-        stdin_data = json.dumps(input_data or {}).encode()
-        try:
-            proc = subprocess.run(
-                ["docker", "run", "--rm", "-i",
-                 "--cap-drop", "ALL",
-                 "--security-opt", "no-new-privileges",
-                 "--network", "none",
-                 self._image,
-                 "python3", "-c", code],
-                input=stdin_data,
-                capture_output=True,
-                timeout=self._timeout,
-            )
-            return SandboxResult(
-                stdout=proc.stdout.decode("utf-8", errors="replace"),
-                stderr=proc.stderr.decode("utf-8", errors="replace"),
-                returncode=proc.returncode,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise SandboxError(f"Container timed out after {self._timeout}s") from exc
-        except FileNotFoundError as exc:
-            raise SandboxError("docker not found") from exc
+        # Through _run_process, as the subprocess runner: it caught only a
+        # timeout and FileNotFoundError, so any other OSError escaped (#8).
+        return _run_process(
+            ["docker", "run", "--rm", "-i",
+             "--cap-drop", "ALL",
+             "--security-opt", "no-new-privileges",
+             "--network", "none",
+             self._image,
+             "python3", "-c", code],
+            input_data=input_data,
+            timeout=self._timeout,
+        )
 
 
 def make_runner(tier: str, **kwargs) -> "SubprocessSandboxRunner | OciSandboxRunner":
