@@ -7,6 +7,22 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`py.typed`.** The package already had type hints, but without this marker mypy
+  and other type checkers ignored them in an installed copy.
+- **PyPI metadata.** Adds classifiers (Python 3.11–3.13, `Framework :: AsyncIO`,
+  `Topic :: Security`, `Typing :: Typed`), keywords, and Changelog and Issues links.
+  `license` is now the SPDX expression `"MIT"` rather than the deprecated
+  `{ text = ... }` table.
+- **README: "Compatibility".** Lists what extension authors depend on (the manifest
+  file and fields, the ABI, surface, owner and tier constants, the hook phases) and
+  which changes break them or weaken a sandbox.
+- **The container tier is tested.** CI's `container` job runs `OciSandboxRunner`
+  against a real Docker. It checks the stdin/stdout round trip, no outbound network,
+  no capabilities, `NoNewPrivs`, and that a failing exit is reported. The test suite
+  never started a container.
+
 ---
 
 ## [0.1.0] — 2026-05-30

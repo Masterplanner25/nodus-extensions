@@ -34,12 +34,27 @@ cd C:\dev\nodus-extensions
 
 The language repo's `.venv` has this package installed editable and has
 `pytest-asyncio` (the config sets `asyncio_mode = "auto"`). All tests are in
-`tests/test_extensions.py`. **There is no CI in this repo**; a local run is the only
-check before merge. `ruff check .` is not clean today.
+`tests/test_extensions.py`. `ruff check .` is not clean today.
 
-`OciSandboxRunner` shells out to `docker run`; the suite only checks that
-`make_runner` returns it and never starts a container, so the container tier is
-untested.
+`OciSandboxRunner` shells out to `docker run`. The pytest suite only checks that
+`make_runner` returns it and never starts a container. CI's `container` job covers
+that (below).
+
+**CI** (`.github/workflows/ci.yml`, since 2026-12-06) has two jobs:
+- **`test`**, the required status check on `main` (branches up to date, applied to
+  admins). It runs pytest on Python 3.11, 3.12 and 3.13, the versions the classifiers
+  list; a new classifier needs a matching version in the job. It builds the wheel and
+  sdist and runs `twine check`. From `/tmp`, it installs the wheel and checks that it
+  ships `py.typed` and `LICENSE` and runs code in the subprocess tier. If the job is
+  renamed, the protection rule has to change with it.
+- **`container`**, not required, since it pulls `python:3.11-slim` from Docker Hub.
+  It runs `.github/container_check.py`: real containers through `OciSandboxRunner`,
+  checking the stdin/stdout round trip, no outbound network, `CapEff`/`CapPrm` 0,
+  `NoNewPrivs` 1, and a non-zero exit reported as a failure. To run it locally,
+  Docker must be running (on this machine the Docker Desktop engine is often not
+  running).
+
+No dependents job: claw declares this package but doesn't import it.
 
 ## Rules
 
