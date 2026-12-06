@@ -71,6 +71,11 @@ version. `README.md` and `llms.txt` state it in prose.
 
 ## Release
 
+Published on PyPI: 0.1.0 (no tag, no GitHub release; its CHANGELOG link points at
+PyPI) and 0.2.0 (2026-12-06, tag `v0.2.0` with a GitHub release). 0.2.0 was a minor:
+`setup()` receives `ExtensionHooks` (#7), and `load()` can raise `ExtensionLoadError`
+(#6).
+
 1. `CHANGELOG.md` `[Unreleased]` → `[X.Y.Z] — date`; bump `pyproject.toml`.
 2. Run the suite. PR to `main` and merge it.
 3. From a clean tree, clear `dist/` (it holds the 0.1.0 build), then

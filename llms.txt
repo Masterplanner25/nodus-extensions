@@ -14,7 +14,7 @@ which is the nodus-lang companion providing `.nd` script bindings.
 
 ## Status
 
-v0.1.0 — published on [PyPI](https://pypi.org/project/nodus-extensions/). All
+v0.2.0 — published on [PyPI](https://pypi.org/project/nodus-extensions/). All
 GitHub repos aligned at github.com/Masterplanner25.
 
 ## Install
