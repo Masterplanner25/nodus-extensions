@@ -237,7 +237,7 @@ untrusted
 ## Design
 
 - **No required dependencies.** Pure stdlib (`asyncio`, `threading`,
-  `subprocess`, `importlib`, `json`, `logging`).
+  `subprocess`, `importlib`, `pathlib`, `json`, `logging`).
 - **Thread-safe.** `ExtensionRegistry`, `HookRunner` registration and
   `ProvenanceInventory` use `threading.Lock`.
 - **Sandbox tiers are explicit.** `SandboxTier.INSECURE_DEV` (subprocess)
