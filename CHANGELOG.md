@@ -18,6 +18,12 @@ the README's Compatibility rules the next release is a minor (0.2.0).
 
 ### Fixed
 
+- **#5: `discover("dir")` with a single string silently returned `[]`.** It iterated
+  the string's characters as if each were a directory. And since `"."` is one, a
+  relative path like `"./ext"` scanned the current directory instead. A `str` or
+  `pathlib.Path` is now taken as one directory; a `Path` used to raise `TypeError`.
+  Lists (and any iterable) work as before. A path that isn't a directory is logged
+  at debug level.
 - **#6: `load()` reported an extension as loaded when its entry point never ran.**
   - **No hook runner.** A registry built without one imported the entry point but
     never called it. The registry now makes its own `HookRunner`, exposed as
