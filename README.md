@@ -94,8 +94,10 @@ from nodus_extensions import ExtensionRegistry
 
 registry = ExtensionRegistry()
 
-# discover() takes a LIST of base directories and returns validated manifests
-# from their immediate subdirectories. It does not register them.
+# discover() takes one base directory (str or Path) or a list of them, and
+# returns validated manifests from their immediate subdirectories. It does not
+# register them. Through 0.1.0 only a list worked: a single string was iterated
+# character by character and silently found nothing (#5).
 manifests = registry.discover(["extensions/"])
 for m in manifests:
     registry.load(m, source="extensions/")

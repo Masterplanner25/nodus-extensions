@@ -7,7 +7,7 @@ import logging
 import os
 import threading
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional, Union
 
 from .hooks import ExtensionHooks, HookRunner
 from .manifest import ExtensionManifest, ManifestValidationError
@@ -67,15 +67,26 @@ class ExtensionRegistry:
         to the constructor, or the registry's own."""
         return self._hooks
 
-    def discover(self, paths: list[str]) -> list[ExtensionManifest]:
+    def discover(
+        self, paths: Union[str, "os.PathLike[str]", Iterable[Union[str, "os.PathLike[str]"]]]
+    ) -> list[ExtensionManifest]:
         """Scan *paths* for extension manifests and return validated manifests.
 
-        Skips invalid manifests with a warning rather than raising.
+        *paths* is one directory (a ``str`` or ``pathlib.Path``) or a list of
+        them. Each subdirectory holding a manifest is one extension. Skips
+        invalid manifests with a warning rather than raising; a path that
+        isn't a directory is skipped, with a debug log.
+
+        Through 0.1.0 a single string was iterated character by character, so
+        ``discover("extensions")`` silently returned ``[]`` (#5).
         """
+        if isinstance(paths, (str, os.PathLike)):
+            paths = [paths]
         found: list[ExtensionManifest] = []
         for base in paths:
             expanded = os.path.expanduser(base)
             if not os.path.isdir(expanded):
+                logger.debug("[ExtensionRegistry] not a directory, skipped: %s", expanded)
                 continue
             for entry in os.scandir(expanded):
                 if not entry.is_dir():
