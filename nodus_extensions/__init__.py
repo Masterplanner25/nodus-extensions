@@ -64,7 +64,7 @@ from .provenance import (
     ProvenanceInventory,
     derive_trust_class,
 )
-from .registry import ExtensionRegistry
+from .registry import ExtensionLoadError, ExtensionRegistry
 from .sandbox import (
     OciSandboxRunner,
     SandboxError,
@@ -97,6 +97,7 @@ __all__ = [
     "OWNER_EXTERNAL_THIRD_PARTY",
     # Registry
     "ExtensionRegistry",
+    "ExtensionLoadError",
     # Hooks
     "HookRunner",
     "ExtensionHooks",
