@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  # `test` is the required status check on `main` (branch protection). Rename
+  # the job and the protection rule has to change with it, or every PR waits
+  # forever on a check that never reports.
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # actions/checkout v4.3.1
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # actions/setup-python v5.6.0
+        with:
+          # Every version the classifiers in pyproject.toml claim. The last one
+          # listed becomes `python`: 3.11, the requires-python floor, which the
+          # build and wheel steps below use. One job on purpose: a matrix would
+          # rename the check to `test (3.11)` and so on.
+          python-version: |
+            3.13
+            3.12
+            3.11
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: Pytest (3.11)
+        run: python -m pytest -q
+
+      - name: Pytest (3.12, 3.13)
+        run: |
+          for v in 3.12 3.13; do
+            python$v -m pip install --quiet -e ".[dev]"
+            python$v -m pytest -q
+          done
+
+      # The release uploads these files as built, so check here that they
+      # build and that PyPI will accept the metadata.
+      - name: Build and check the distribution
+        run: |
+          python -m pip install --quiet build twine
+          python -m build
+          python -m twine check dist/*
+
+      # From /tmp, so the checkout cannot shadow the wheel: it must import with
+      # no dependencies, ship py.typed and the license, validate a manifest, and
+      # run code in the subprocess tier.
+      - name: Installed wheel smoke test
+        run: |
+          python -m venv /tmp/wheel-venv
+          /tmp/wheel-venv/bin/python -m pip install --quiet "$(ls dist/*.whl)"
+          cd /tmp
+          /tmp/wheel-venv/bin/python -c "
+          import importlib.metadata, importlib.resources
+          import nodus_extensions
+          from nodus_extensions import ExtensionManifest, SandboxTier, make_runner
+          assert '/tmp/wheel-venv/' in nodus_extensions.__file__, nodus_extensions.__file__
+          assert importlib.resources.files('nodus_extensions').joinpath('py.typed').is_file(), 'py.typed missing'
+          assert any(f.name == 'LICENSE' for f in importlib.metadata.files('nodus-extensions')), 'LICENSE missing'
+          result = make_runner(SandboxTier.INSECURE_DEV).run_code(
+              'import json, sys; print(json.dumps({\"n\": json.load(sys.stdin)[\"n\"] + 1}))', input_data={'n': 1})
+          assert result.ok and result.output == {'n': 2}, result
+          print('ok', nodus_extensions.__file__)
+          "
+
+  # Not a required check. The container tier (OciSandboxRunner) is the one the
+  # README and SECURITY.md say to use for untrusted extensions, and the test
+  # suite never starts a container. This runs real containers and checks the
+  # isolation the tier promises: no network, no capabilities, no new
+  # privileges. Not required because it pulls an image from Docker Hub.
+  container:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # actions/checkout v4.3.1
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # actions/setup-python v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Pull the image the runner defaults to
+        run: docker pull python:3.11-slim
+
+      - name: OciSandboxRunner against a real Docker
+        run: |
+          python -m pip install --quiet -e .
+          python .github/container_check.py

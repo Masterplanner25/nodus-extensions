@@ -234,6 +234,44 @@ untrusted
 
 ---
 
+## Compatibility
+
+Extension authors write against this package in three places. A change that
+breaks one breaks every extension built on it, often without an error, because
+the registry skips manifests that fail to validate.
+
+- **The manifest file**: `extension.json`, `manifest.json` or
+  `nodus_extension.json`, with `ExtensionManifest`'s fields (`name`, `version`,
+  `abi_version`, `surfaces`, `owner_class`, `sandbox_tier`, `description`,
+  `entry_point`, `extra`).
+- **The constants** in a manifest: the `abi_version` strings
+  (`SUPPORTED_ABI_VERSIONS`), the surface ids (`ALL_SURFACES`), the owner
+  classes, and the `SandboxTier` values.
+- **The hook phases** (`ALL_PHASES`), and which of them are first-match and
+  which call every hook.
+
+**What counts as breaking:**
+
+| Change | Effect on existing extensions | Kind |
+|---|---|---|
+| An ABI version, surface id, owner class or `SandboxTier` value removed or renamed | Manifests using it fail validation and are skipped at discovery | Breaking |
+| A manifest field removed or renamed, or a new field without a default | Existing manifests fail to load | Breaking |
+| A manifest filename dropped from discovery | Extensions using it are no longer found | Breaking |
+| A hook phase removed or renamed, or switched between first-match and call-all | Hooks stop running, or run differently | Breaking (behaviour) |
+| **A sandbox tier isolates less** (a `docker run` flag dropped, a weaker default) | Not a compatibility question but a security one | Needs a security note |
+| A new ABI version, surface, phase, optional field or runner | None | Compatible |
+
+Before 1.0, a compatible change takes a patch release and a breaking change a
+minor release (0.x → 0.x+1). A breaking change's CHANGELOG entry opens by saying
+what breaks. CI's `container` job checks the container tier's isolation (no
+network, no capabilities, no new privileges) against a real Docker on every
+change.
+
+This is `nodus-extensions` (plural). Code that imports `nodus_extension`
+(singular) is not affected by changes here.
+
+---
+
 ## Design
 
 - **No required dependencies.** Pure stdlib (`asyncio`, `threading`,

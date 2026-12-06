@@ -7,10 +7,26 @@ name = "nodus-extensions"
 version = "0.1.0"
 description = "Typed, versioned, sandboxed extension loading: manifest validation, hook lifecycle, sandbox runners"
 authors = [{ name = "Shawn Knight" }]
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
+keywords = ["nodus", "extensions", "plugins", "manifest", "sandbox", "hooks", "provenance"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-asyncio>=0.21"]
@@ -18,10 +34,15 @@ dev = ["pytest>=8.0", "pytest-asyncio>=0.21"]
 [project.urls]
 Homepage = "https://github.com/Masterplanner25/nodus-extensions"
 Repository = "https://github.com/Masterplanner25/nodus-extensions"
+Changelog = "https://github.com/Masterplanner25/nodus-extensions/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Masterplanner25/nodus-extensions/issues"
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["nodus_extensions*"]
+
+[tool.setuptools.package-data]
+nodus_extensions = ["py.typed"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
