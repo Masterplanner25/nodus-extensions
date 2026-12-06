@@ -219,7 +219,19 @@ True 0 {'greeting': 'hi Alice'}
 ```
 
 `input_data` is sent to the child's stdin as JSON; `output` is stdout parsed as
-JSON, or the stripped text if it is not JSON. A timeout raises `SandboxError`.
+JSON, or the stripped text if it is not JSON.
+
+**Errors are the same for every runner method:**
+- **Failure to run** (a missing interpreter, `docker` unavailable, an `OSError`
+  starting the process) or a **timeout** raises `SandboxError`, with the original
+  as `__cause__`.
+- **A process that runs and exits non-zero** is a result (`result.ok` is
+  `False`), not an error. That includes `run_file` on a missing script, which
+  Python itself reports.
+
+Through 0.1.0 `run_file` let `OSError` escape where `run_code` raised
+`SandboxError`, and `OciSandboxRunner` let any `OSError` but
+`FileNotFoundError` escape (#8).
 `make_runner(SandboxTier.STRONG)` raises `ValueError`.
 
 `OciSandboxRunner(image="python:3.11-slim", timeout_seconds=30)` has `run_code()`

@@ -18,6 +18,17 @@ the README's Compatibility rules the next release is a minor (0.2.0).
 
 ### Fixed
 
+- **#8: `run_file` raised a raw `OSError` where `run_code` raised `SandboxError`.**
+  A caller catching the runners' documented error type missed `run_file`'s failures,
+  such as a missing interpreter. `OciSandboxRunner.run_code` had the same gap for
+  any `OSError` but `FileNotFoundError` (a `PermissionError` launching `docker`, for
+  example). Now:
+  - **One helper.** All three methods start their process through one helper,
+    `_run_process`, whose single `try/except` turns any failure to run, or a
+    timeout, into `SandboxError` with the original as `__cause__`. The contract
+    can't drift between them again.
+  - **Timeout message.** It now reads "Subprocess timed out after Ns" for every
+    method; it used to say "Script" or "Container" for some.
 - **#5: `discover("dir")` with a single string silently returned `[]`.** It iterated
   the string's characters as if each were a directory. And since `"."` is one, a
   relative path like `"./ext"` scanned the current directory instead. A `str` or
