@@ -122,10 +122,29 @@ In each subdirectory, `discover()` reads the first of `extension.json`,
 `ExtensionRegistry(hook_runner=None, provenance=None, on_load=None)`: `load()`
 validates the manifest, registers it, records its provenance, and, if the
 manifest has an `entry_point` (`"module:function"`, default function `setup`),
-imports it and calls `function(hook_runner)`. **The entry point is only called
-when the registry was given a `hook_runner`.** `unload(name)` calls
-`hook_runner.unregister(name)`, which removes only hooks registered with
-`extension_id=name`.
+imports it and calls `function(hooks)`. **The entry point is only called when
+the registry was given a `hook_runner`.**
+
+`hooks` is an `ExtensionHooks`: a view of the shared runner bound to this
+extension.
+- **Attribution:** every hook registered through it is recorded under the
+  manifest's `name`, whatever `extension_id` the extension passes (it may pass
+  none).
+- **Unload:** `unload(name)` removes all of the extension's hooks, including any
+  registered later through a kept reference to the view.
+- **Isolation:** the view's `unregister()` removes only this extension's own
+  hooks, so an extension can't remove another's.
+- **Pass-through:** `run()`, `hook_count()` and `registered_phases()` go to the
+  shared runner.
+
+```python
+def setup(hooks):                      # entry_point = "my_ext:setup"
+    hooks.register("init", lambda params: "ready")
+```
+
+Through 0.1.0, the entry point got the shared runner itself. Hooks registered
+under any `extension_id` other than the manifest name kept running after
+`unload()`, and an extension could unregister another extension's hooks (#7).
 
 ---
 

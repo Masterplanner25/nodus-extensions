@@ -34,6 +34,7 @@ from .hooks import (
     PHASE_BEFORE_MODEL_RESOLVE,
     PHASE_INIT,
     PHASE_SHUTDOWN,
+    ExtensionHooks,
     HookRunner,
 )
 from .manifest import (
@@ -98,6 +99,7 @@ __all__ = [
     "ExtensionRegistry",
     # Hooks
     "HookRunner",
+    "ExtensionHooks",
     "PHASE_INIT",
     "PHASE_BEFORE_AGENT_START",
     "PHASE_BEFORE_MODEL_RESOLVE",
